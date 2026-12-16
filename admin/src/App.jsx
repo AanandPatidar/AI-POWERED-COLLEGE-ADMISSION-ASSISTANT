@@ -11,6 +11,7 @@ import {
   LogOut,
   Lock,
   Replace,
+  RotateCcw,
   Database,
 } from "lucide-react";
 import { supabase, isSupabaseConfigured } from "./lib/supabase";
@@ -234,9 +235,9 @@ export default function App() {
       const errData = await res.json().catch(() => ({}));
       throw new Error(
         errData.detail ||
-          (res.status === 503
-            ? "Authentication service temporarily unavailable. Please retry."
-            : "Access denied: your account is not authorized as an admin.")
+        (res.status === 503
+          ? "Authentication service temporarily unavailable. Please retry."
+          : "Access denied: your account is not authorized as an admin.")
       );
     }
 
@@ -271,6 +272,18 @@ export default function App() {
     }
   }, [session?.access_token]);
 
+  useEffect(() => {
+    const hasActive = documents.some(
+      (d) => d.processing_status === "processing" || d.processing_status === "pending"
+    );
+    if (!session?.access_token || !hasActive) return;
+
+    const timer = setInterval(() => {
+      fetchData();
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [session?.access_token, documents]);
+
   const handleUploadFiles = async (fileList) => {
     const files = Array.from(fileList || []).filter((f) =>
       f.name.toLowerCase().endsWith(".pdf")
@@ -298,21 +311,10 @@ export default function App() {
       }
 
       const uploadedDocs = data.documents || [];
-      const failedCount = uploadedDocs.filter(
-        (d) => d.processing_status === "failed"
-      ).length;
-
-      if (failedCount > 0) {
-        setBanner({
-          type: "error",
-          text: `${uploadedDocs.length - failedCount} PDF(s) processed, ${failedCount} failed. Check the table for error details.`,
-        });
-      } else {
-        setBanner({
-          type: "success",
-          text: `Successfully uploaded and indexed ${uploadedDocs.length} PDF(s) into the RAG knowledge base.`,
-        });
-      }
+      setBanner({
+        type: "success",
+        text: `Uploaded ${uploadedDocs.length} PDF(s). Rate-limited embedding generation is running in the background—progress updates automatically.`,
+      });
       await fetchData();
     } catch (err) {
       setBanner({ type: "error", text: err.message });
@@ -351,7 +353,7 @@ export default function App() {
       }
       setBanner({
         type: "success",
-        text: `Replaced document with '${file.name}' and rebuilt embeddings.`,
+        text: `Replacing '${file.name}'. Rate-limited embedding generation is running in the background.`,
       });
       await fetchData();
     } catch (err) {
@@ -360,6 +362,26 @@ export default function App() {
       setUploading(false);
       setReplacingId(null);
       if (replaceInputRef.current) replaceInputRef.current.value = "";
+    }
+  };
+
+  const handleResume = async (doc) => {
+    setBanner(null);
+    try {
+      const res = await authorizedFetch(`/api/admin/documents/${doc.id}/resume`, {
+        method: "POST",
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || "Resume failed.");
+      }
+      setBanner({
+        type: "success",
+        text: `Resuming '${doc.filename}' from ${doc.chunk_count ?? 0} saved chunk(s).`,
+      });
+      await fetchData();
+    } catch (err) {
+      setBanner({ type: "error", text: err.message });
     }
   };
 
@@ -459,11 +481,10 @@ export default function App() {
         {/* Status Banner */}
         {banner && (
           <div
-            className={`rounded-xl border p-4 text-sm flex items-center justify-between ${
-              banner.type === "error"
+            className={`rounded-xl border p-4 text-sm flex items-center justify-between ${banner.type === "error"
                 ? "border-rose-200 bg-rose-50 text-rose-800"
                 : "border-emerald-200 bg-emerald-50 text-emerald-800"
-            }`}
+              }`}
           >
             <span>{banner.text}</span>
             <button
@@ -581,12 +602,65 @@ export default function App() {
                         {formatDate(doc.upload_timestamp)}
                       </td>
                       <td className="px-6 py-4">
-                        <StatusBadge status={doc.processing_status} />
+                        <div className="space-y-1.5">
+                          <StatusBadge status={doc.processing_status} />
+                          {doc.progress?.retry_status && (
+                            <p className="text-[11px] text-amber-700 max-w-xs">
+                              {doc.progress.retry_status}
+                            </p>
+                          )}
+                          {doc.processing_status === "processing" &&
+                            doc.progress?.total_chunks > 0 && (
+                              <div className="w-36">
+                                <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+                                  <div
+                                    className="h-full bg-brand-primary transition-all duration-300"
+                                    style={{
+                                      width: `${Math.min(
+                                        100,
+                                        Math.round(
+                                          ((doc.progress.completed_chunks || 0) /
+                                            doc.progress.total_chunks) *
+                                          100
+                                        )
+                                      )}%`,
+                                    }}
+                                  />
+                                </div>
+                              </div>
+                            )}
+                        </div>
                       </td>
                       <td className="px-6 py-4 text-slate-700 font-medium">
-                        {doc.chunk_count ?? 0}
+                        {doc.progress?.total_chunks > 0 ? (
+                          <div>
+                            <span>
+                              {doc.progress.completed_chunks ?? doc.chunk_count ?? 0} /{" "}
+                              {doc.progress.total_chunks}
+                            </span>
+                            {doc.progress.failed_chunks > 0 && (
+                              <p className="text-[11px] text-rose-600 font-normal">
+                                {doc.progress.failed_chunks} remaining
+                              </p>
+                            )}
+                          </div>
+                        ) : (
+                          doc.chunk_count ?? 0
+                        )}
                       </td>
                       <td className="px-6 py-4 text-right whitespace-nowrap space-x-2">
+                        {doc.processing_status === "failed" && (
+                          <button
+                            type="button"
+                            disabled={uploading}
+                            onClick={() => handleResume(doc)}
+                            title="Resume remaining chunks"
+                            className="inline-flex items-center gap-1 rounded-lg border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            <RotateCcw className="h-3.5 w-3.5" />
+                            Resume
+                          </button>
+                        )}
                         <button
                           type="button"
                           disabled={uploading}

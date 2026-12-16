@@ -22,6 +22,10 @@ class Settings(BaseSettings):
     top_k_chunks: int = 6
     similarity_threshold: float = 0.45
 
+    embedding_batch_size: int = 10
+    embedding_rpm_limit: int = 80
+    embedding_max_retries: int = 6
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",

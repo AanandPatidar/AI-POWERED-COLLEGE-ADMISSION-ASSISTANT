@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import {
   MessageSquare,
   X,
@@ -65,6 +65,7 @@ export default function ChatbotWidget() {
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const messagesEndRef = useRef(null);
+  const prefersReducedMotion = useReducedMotion();
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -137,18 +138,18 @@ export default function ChatbotWidget() {
   };
 
   return (
-    <div className="fixed bottom-5 right-5 z-50 flex flex-col items-end">
+    <div className="fixed bottom-3 right-3 sm:bottom-5 sm:right-5 z-50 flex flex-col items-end max-w-[calc(100vw-1.5rem)] sm:max-w-[calc(100vw-2.5rem)]">
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: 24, scale: 0.95 }}
+            initial={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.96 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 24, scale: 0.95 }}
-            transition={{ duration: 0.22 }}
-            className="mb-3 flex h-[540px] max-h-[80vh] w-[calc(100vw-2.5rem)] sm:w-[400px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
+            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 24, scale: 0.96 }}
+            transition={{ duration: prefersReducedMotion ? 0.12 : 0.24, ease: "easeOut" }}
+            className="mb-3 flex h-[calc(100dvh-5.5rem)] max-h-[calc(100dvh-5.5rem)] w-[calc(100vw-1.5rem)] sm:h-[min(1080px,calc(100dvh-7.5rem))] sm:max-h-[calc(100dvh-7.5rem)] sm:w-[min(800px,calc(100vw-2.5rem))] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl"
           >
             {/* Chat Header */}
-            <div className="hero-gradient flex items-center justify-between px-4 py-3.5 text-white">
+            <div className="hero-gradient shrink-0 flex items-center justify-between px-4 py-3.5 text-white">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/15 backdrop-blur-sm">
                   <Sparkles className="h-5 w-5 text-white" />
@@ -183,7 +184,7 @@ export default function ChatbotWidget() {
             </div>
 
             {/* Messages Area */}
-            <div className="flex-1 overflow-y-auto bg-slate-50/70 p-4 space-y-4">
+            <div className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain bg-slate-50/70 p-4 space-y-4">
               {messages.map((msg) => (
                 <div
                   key={msg.id}
@@ -206,7 +207,7 @@ export default function ChatbotWidget() {
                   </div>
 
                   <div
-                    className={`max-w-[82%] rounded-2xl px-3.5 py-2.5 shadow-sm ${
+                    className={`min-w-0 max-w-[82%] break-words rounded-2xl px-3.5 py-2.5 shadow-sm ${
                       msg.role === "user"
                         ? "bg-brand-primary text-white rounded-tr-sm"
                         : "bg-white text-slate-700 border border-slate-200/80 rounded-tl-sm"
@@ -284,7 +285,7 @@ export default function ChatbotWidget() {
             {/* Input Form */}
             <form
               onSubmit={handleSubmit}
-              className="flex items-center gap-2 border-t border-slate-200 bg-white p-3"
+              className="shrink-0 flex items-center gap-2 border-t border-slate-200 bg-white p-3"
             >
               <input
                 type="text"
@@ -308,25 +309,61 @@ export default function ChatbotWidget() {
       </AnimatePresence>
 
       {/* Floating Launcher Button */}
-      <motion.button
-        whileHover={{ scale: 1.05 }}
-        whileTap={{ scale: 0.95 }}
-        onClick={() => setIsOpen((prev) => !prev)}
-        className="flex items-center gap-2.5 rounded-full bg-brand-primary px-5 py-3.5 text-sm font-semibold text-white shadow-xl hover:bg-brand-crimson transition-colors"
-        aria-label="Open AI Admission Chatbot"
+      <motion.div
+        animate={
+          !isOpen && !prefersReducedMotion
+            ? { y: [0, -4, 0] }
+            : { y: 0 }
+        }
+        transition={
+          !isOpen && !prefersReducedMotion
+            ? { duration: 3.2, repeat: Infinity, ease: "easeInOut" }
+            : { duration: 0.2 }
+        }
+        className="relative inline-flex items-center justify-center"
       >
-        {isOpen ? (
-          <>
-            <X className="h-5 w-5" />
-            <span className="hidden sm:inline">Close Assistant</span>
-          </>
-        ) : (
-          <>
-            <MessageSquare className="h-5 w-5" />
-            <span>Ask AITR AI</span>
-          </>
+        {/* Expanding & fading outer ring when closed */}
+        {!isOpen && !prefersReducedMotion && (
+          <motion.span
+            aria-hidden="true"
+            initial={{ scale: 1, opacity: 0.5 }}
+            animate={{ scale: 1.28, opacity: 0 }}
+            transition={{ duration: 2.4, repeat: Infinity, ease: "easeOut" }}
+            className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#D62839]/65"
+          />
         )}
-      </motion.button>
+
+        {/* Subtle continuous glowing pulse around button when closed */}
+        {!isOpen && !prefersReducedMotion && (
+          <motion.span
+            aria-hidden="true"
+            animate={{ opacity: [0.35, 0.65, 0.35], scale: [1, 1.06, 1] }}
+            transition={{ duration: 2.6, repeat: Infinity, ease: "easeInOut" }}
+            className="pointer-events-none absolute -inset-1.5 rounded-full bg-gradient-to-r from-[#6B1028]/45 to-[#D62839]/45 blur-md"
+          />
+        )}
+
+        <motion.button
+          type="button"
+          whileHover={prefersReducedMotion ? undefined : { scale: 1.045, y: -1 }}
+          whileTap={prefersReducedMotion ? undefined : { scale: 0.96 }}
+          onClick={() => setIsOpen((prev) => !prev)}
+          className="relative flex items-center gap-3 rounded-full bg-gradient-to-r from-[#6B1028] via-[#811B40] to-[#D62839] px-6 py-4 text-[15px] font-semibold tracking-wide text-white ring-1 ring-white/25 shadow-[0_12px_28px_-6px_rgba(129,27,64,0.65)] hover:from-[#5E112D] hover:to-[#E03242] hover:shadow-[0_16px_34px_-6px_rgba(214,40,57,0.65)] transition-all duration-300"
+          aria-label={isOpen ? "Close AI Admission Chatbot" : "Open AI Admission Chatbot"}
+        >
+          {isOpen ? (
+            <>
+              <X className="h-5 w-5 sm:h-6 sm:w-6" />
+              <span className="hidden sm:inline">Close Assistant</span>
+            </>
+          ) : (
+            <>
+              <MessageSquare className="h-5 w-5 sm:h-6 sm:w-6" />
+              <span>Ask AITR AI</span>
+            </>
+          )}
+        </motion.button>
+      </motion.div>
     </div>
   );
 }

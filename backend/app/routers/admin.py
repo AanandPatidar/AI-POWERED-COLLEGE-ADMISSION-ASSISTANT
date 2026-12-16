@@ -1,11 +1,14 @@
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, File, HTTPException, UploadFile
 
 from app.config import get_settings
 from app.dependencies.auth import require_admin_user
 from app.services.rag_service import (
     delete_pdf_document,
-    ingest_pdf_document,
-    replace_pdf_document,
+    get_document_progress,
+    prepare_replace_document,
+    prepare_resume_document,
+    prepare_upload_document,
+    process_document_background,
 )
 from app.services.supabase_client import get_supabase_client
 
@@ -46,6 +49,17 @@ def _require_configured() -> None:
         )
 
 
+def _attach_progress(docs: list[dict]) -> list[dict]:
+    enriched = []
+    for doc in docs:
+        item = dict(doc)
+        prog = get_document_progress(item["id"])
+        if prog:
+            item["progress"] = prog
+        enriched.append(item)
+    return enriched
+
+
 @router.get("/stats")
 def get_admin_stats() -> dict:
     _require_configured()
@@ -56,7 +70,7 @@ def get_admin_stats() -> dict:
         .order("upload_timestamp", desc=True)
         .execute()
     )
-    docs = res.data or []
+    docs = _attach_progress(res.data or [])
     total = len(docs)
     processed = sum(1 for d in docs if d.get("processing_status") == "processed")
     failed = sum(1 for d in docs if d.get("processing_status") == "failed")
@@ -83,11 +97,14 @@ def list_documents() -> dict:
         .order("upload_timestamp", desc=True)
         .execute()
     )
-    return {"documents": res.data or []}
+    return {"documents": _attach_progress(res.data or [])}
 
 
 @router.post("/documents/upload")
-async def upload_documents(files: list[UploadFile] = File(...)) -> dict:
+async def upload_documents(
+    background_tasks: BackgroundTasks,
+    files: list[UploadFile] = File(...),
+) -> dict:
     _require_configured()
     if not files:
         raise HTTPException(status_code=400, detail="Please select at least one PDF file.")
@@ -96,21 +113,45 @@ async def upload_documents(files: list[UploadFile] = File(...)) -> dict:
     for file in files:
         content = await file.read()
         _validate_pdf_upload(file, content)
-        record = ingest_pdf_document(content, file.filename or "document.pdf")
+        filename = file.filename or "document.pdf"
+        record, _resumed = prepare_upload_document(content, filename)
+        background_tasks.add_task(process_document_background, record["id"], content, filename)
         results.append(record)
 
-    return {"documents": results}
+    return {"documents": _attach_progress(results)}
+
+
+@router.post("/documents/{doc_id}/resume")
+def resume_document(doc_id: str, background_tasks: BackgroundTasks) -> dict:
+    _require_configured()
+    try:
+        doc, file_bytes = prepare_resume_document(doc_id)
+        background_tasks.add_task(
+            process_document_background,
+            doc["id"],
+            file_bytes,
+            doc["filename"],
+        )
+        return {"document": _attach_progress([doc])[0]}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
 
 @router.put("/documents/{doc_id}/replace")
-async def replace_document(doc_id: str, file: UploadFile = File(...)) -> dict:
+async def replace_document(
+    doc_id: str,
+    background_tasks: BackgroundTasks,
+    file: UploadFile = File(...),
+) -> dict:
     _require_configured()
     content = await file.read()
     _validate_pdf_upload(file, content)
 
     try:
-        updated = replace_pdf_document(doc_id, content, file.filename or "document.pdf")
-        return {"document": updated}
+        filename = file.filename or "document.pdf"
+        updated = prepare_replace_document(doc_id, content, filename)
+        background_tasks.add_task(process_document_background, updated["id"], content, filename)
+        return {"document": _attach_progress([updated])[0]}
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
 

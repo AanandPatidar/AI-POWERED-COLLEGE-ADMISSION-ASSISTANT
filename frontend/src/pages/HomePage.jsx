@@ -66,7 +66,7 @@ export default function HomePage() {
   return (
     <div>
       {/* Hero Section */}
-      <section className="hero-gradient relative overflow-hidden text-white">
+      <section className="relative overflow-hidden bg-slate-900 text-white">
         {/* Background Image Slideshow */}
         <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
           {HERO_IMAGES.map((src, idx) => {
@@ -84,11 +84,7 @@ export default function HomePage() {
               />
             );
           })}
-          {/* Brand-tinted readability overlay */}
-          <div className="absolute inset-0 bg-gradient-to-r from-[#4b0d24]/90 via-[#811b40]/80 to-[#a52727]/65" />
-          <div className="absolute inset-0 bg-black/20" />
         </div>
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_top_right,rgba(255,255,255,0.14),transparent_55%)] pointer-events-none" />
         <div className="relative z-10 mx-auto max-w-7xl px-4 py-20 sm:px-6 sm:py-28 lg:px-8">
           <motion.div
             initial={{ opacity: 0, y: 24 }}
@@ -96,14 +92,14 @@ export default function HomePage() {
             transition={{ duration: 0.55 }}
             className="max-w-3xl"
           >
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-white/95 backdrop-blur-sm">
+            <span className="inline-flex items-center gap-2 rounded-full bg-black/45 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-white backdrop-blur-sm shadow-sm">
               <Sparkles className="h-3.5 w-3.5 text-brand-rose" />
               Indore, Madhya Pradesh
             </span>
-            <h1 className="mt-5 font-serif text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl">
+            <h1 className="mt-5 font-serif text-4xl font-bold leading-tight sm:text-5xl lg:text-6xl [text-shadow:0_2px_14px_rgba(0,0,0,0.8)]">
               {AITR_INFO.name}
             </h1>
-            <p className="mt-5 text-lg leading-relaxed text-white/90 sm:text-xl">
+            <p className="mt-5 text-lg leading-relaxed text-white sm:text-xl [text-shadow:0_2px_10px_rgba(0,0,0,0.85)]">
               {AITR_INFO.vision}
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-4">
@@ -116,7 +112,7 @@ export default function HomePage() {
               </Link>
               <Link
                 to="/admissions"
-                className="inline-flex items-center gap-2 rounded-xl border border-white/35 bg-white/10 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-sm hover:bg-white/20 transition-colors"
+                className="inline-flex items-center gap-2 rounded-xl border border-white/50 bg-black/45 px-6 py-3.5 text-sm font-semibold text-white backdrop-blur-sm shadow-lg hover:bg-black/60 transition-colors"
               >
                 Admissions & Counseling
               </Link>
